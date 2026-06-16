@@ -1,3 +1,4 @@
+import os
 import json
 import hashlib
 import time
@@ -6,6 +7,10 @@ import logging
 import sys
 import requests
 from flask import Flask, request, Response, stream_with_context
+from dotenv import load_dotenv
+
+# Cargar variables de entorno desde .env
+load_dotenv()
 
 logging.basicConfig(
     stream=sys.stdout,
@@ -101,8 +106,16 @@ def chat_completions():
     # ----- 过滤掉所有 image_url 内容块 -----
     body['messages'] = strip_image_content(body.get('messages', []))
     body['stream'] = True
+    
+    # ----- Usar API Key del archivo .env o variable de entorno -----
+    api_key = os.environ.get('DEEPSEEK_API_KEY')
+    if not api_key:
+        # Si no hay API Key en entorno, usar la que envía Cursor
+        api_key = request.headers.get("Authorization", "").replace("Bearer ", "")
+        logger.warning("No DEEPSEEK_API_KEY in environment, using Authorization header from request")
+    
     headers = {
-        "Authorization": request.headers.get("Authorization", ""),
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "Accept": "text/event-stream",
     }
@@ -241,7 +254,16 @@ def chat_completions():
 @app.route('/v1/models', methods=['GET'])
 @app.route('/models', methods=['GET'])
 def models():
-    headers = {"Authorization": request.headers.get("Authorization", "")}
+    # Usar API Key del entorno para listar modelos
+    api_key = os.environ.get('DEEPSEEK_API_KEY')
+    if not api_key:
+        api_key = request.headers.get("Authorization", "").replace("Bearer ", "")
+    
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
     r = requests.get("https://api.deepseek.com/v1/models", headers=headers)
     logger.info(f"Models endpoint: {r.status_code}")
     return Response(r.content, status=r.status_code, headers=dict(r.headers))
